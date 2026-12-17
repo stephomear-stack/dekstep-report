@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>รูปหน้างาน</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: system-ui, "Sarabun", sans-serif; background: #111; color: #eee; padding: 14px; }
+  main { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 18px; }
+  #sub { color: #aaa; font-size: 14px; margin-top: 4px; }
+  #work { white-space: pre-line; margin: 10px 0 14px; font-size: 15px; }
+  img, iframe { display: block; width: 100%; border: 0; border-radius: 10px; margin-bottom: 10px; background: #222; }
+  img { min-height: 120px; }
+  iframe { height: 70vh; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">กำลังโหลด…</h1>
+  <div id="sub"></div>
+  <div id="work"></div>
+  <div id="files"></div>
+</main>
+<script>
+var API_URL = 'https://script.google.com/macros/s/AKfycbwOJz2g_7yT-aMagM_BtuDiPDPUMIGEbGM4tUgVad9I7s-eM5alaj6Br_nocPE84aI/exec';
+var $ = function (id) { return document.getElementById(id); };
+
+function show(d) {
+  $('title').textContent = d.site;
+  $('sub').textContent = d.date.split('-').reverse().join('/') + ' • ' + d.sender;
+  $('work').textContent = d.work;
+  if (!d.files.length) $('files').textContent = 'ไม่มีรูปหรือวิดีโอในรายงานนี้';
+  d.files.forEach(function (f) {
+    var el;
+    if (f.video) {
+      el = document.createElement('iframe');
+      el.src = 'https://drive.google.com/file/d/' + f.id + '/preview';
+      el.allow = 'autoplay; fullscreen';
+      el.allowFullscreen = true;
+    } else {
+      el = document.createElement('img');
+      el.loading = 'lazy';
+      el.referrerPolicy = 'no-referrer';
+      el.alt = 'รูปหน้างาน';
+      el.src = 'https://lh3.googleusercontent.com/d/' + f.id + '=w1600';
+    }
+    $('files').appendChild(el);
+  });
+}
+
+fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+  body: JSON.stringify({ action: 'view', folder: new URLSearchParams(location.search).get('f') }) })
+  .then(function (r) { return r.json(); })
+  .then(function (d) { if (d.error) throw new Error(d.error); show(d); })
+  .catch(function (e) { $('title').textContent = 'เปิดไม่ได้: ' + e.message; });
+</script>
+</body>
+</html>

@@ -52,6 +52,7 @@
   <button id="send" disabled>ส่งรายงาน</button>
   <progress id="bar" max="1" value="0" hidden></progress>
   <div id="msg"></div>
+  <button type="button" id="copy" hidden>คัดลอกข้อความ</button>
 </form>
 
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
@@ -171,7 +172,15 @@ function uploadAll(ticket, files) {
 function announce(reportId) {
   var text = '📋 ส่งรายงาน #' + reportId;
   if (DEMO) return say('โหมดตัวอย่าง: ข้อความที่จะส่งเข้ากลุ่มคือ\n' + text);
-  var manual = function () { say('บันทึกรายงานแล้ว แต่ส่งข้อความเข้ากลุ่มไม่ได้\nให้คัดลอกข้อความนี้ไปพิมพ์ในกลุ่ม:\n\n' + text, true); };
+  var manual = function () {
+    say('บันทึกรายงานแล้ว แต่ส่งข้อความเข้ากลุ่มไม่ได้\nกดปุ่มคัดลอก แล้ววางส่งในกลุ่ม:\n\n' + text, true);
+    $('copy').hidden = false;
+    $('copy').onclick = function () {
+      navigator.clipboard.writeText(text)
+        .then(function () { $('copy').textContent = 'คัดลอกแล้ว ✓ ไปวางในกลุ่มได้เลย'; })
+        .catch(function () { $('copy').textContent = 'คัดลอกไม่ได้ ให้ลากเลือกข้อความด้านบน'; });
+    };
+  };
   if (!liff.isInClient()) return manual();
   return liff.sendMessages([{ type: 'text', text: text }]).then(function () { liff.closeWindow(); }).catch(manual);
 }
