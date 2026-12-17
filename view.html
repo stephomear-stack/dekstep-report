@@ -18,6 +18,15 @@
   .item { position: relative; }
   .x { position: absolute; top: 8px; right: 8px; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(0,0,0,.7); color: #fff; font-size: 24px; line-height: 40px; cursor: pointer; }
   .x:disabled { opacity: .4; }
+  .item img { cursor: zoom-in; }
+  #full { position: fixed; inset: 0; z-index: 9; background: #000; }
+  #full[hidden] { display: none; }
+  #full img { width: 100%; height: 100%; min-height: 0; margin: 0; border-radius: 0; object-fit: contain; background: #000; }
+  #full button { position: absolute; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(60,60,60,.75); color: #fff; font-size: 26px; cursor: pointer; }
+  #close { top: 12px; right: 12px; }
+  #prev, #next { top: 50%; margin-top: -22px; }
+  #prev { left: 8px; }
+  #next { right: 8px; }
 </style>
 </head>
 <body>
@@ -27,6 +36,12 @@
   <div id="work"></div>
   <div id="files"></div>
 </main>
+<div id="full" hidden>
+  <img id="big" alt="รูปหน้างานเต็มจอ" referrerpolicy="no-referrer">
+  <button id="close" aria-label="ปิด">×</button>
+  <button id="prev" aria-label="รูปก่อนหน้า">‹</button>
+  <button id="next" aria-label="รูปถัดไป">›</button>
+</div>
 <script>
 var API_URL = 'https://script.google.com/macros/s/AKfycbwOJz2g_7yT-aMagM_BtuDiPDPUMIGEbGM4tUgVad9I7s-eM5alaj6Br_nocPE84aI/exec';
 var $ = function (id) { return document.getElementById(id); };
@@ -49,6 +64,51 @@ function remove(file, item, button) {
     });
 }
 
+// ดูรูปเต็มจอ: ใช้แผ่นทับทั้งหน้า เพราะ iPhone และในแอปไลน์สั่งเต็มจอจริงไม่ได้
+var at = 0;
+function photos() { return Array.prototype.slice.call(document.querySelectorAll('#files img')); }
+function view(i) {
+  var list = photos();
+  at = (i + list.length) % list.length;
+  $('big').src = list[at].src;
+  $('prev').hidden = $('next').hidden = list.length < 2;
+}
+function open(img) {
+  view(photos().indexOf(img));
+  $('full').hidden = false;
+  document.body.style.overflow = 'hidden';
+  history.pushState({ full: true }, ''); // ปุ่มย้อนกลับของมือถือจะปิดรูป ไม่ออกจากหน้า
+  if ($('full').requestFullscreen) $('full').requestFullscreen().catch(function () {});
+}
+function hide() {
+  $('full').hidden = true;
+  document.body.style.overflow = '';
+  if (document.fullscreenElement) document.exitFullscreen();
+}
+function close() { if (!$('full').hidden) history.back(); }
+window.onpopstate = hide;
+document.addEventListener('fullscreenchange', function () { if (!document.fullscreenElement) close(); });
+$('close').onclick = close;
+$('big').onclick = close;
+$('prev').onclick = function () { view(at - 1); };
+$('next').onclick = function () { view(at + 1); };
+document.addEventListener('keydown', function (e) {
+  if ($('full').hidden) return;
+  if (e.key === 'Escape') close();
+  if (e.key === 'ArrowLeft') view(at - 1);
+  if (e.key === 'ArrowRight') view(at + 1);
+});
+var startX = null;
+$('full').addEventListener('touchstart', function (e) {
+  var zoomed = window.visualViewport && visualViewport.scale > 1.05;
+  startX = e.touches.length === 1 && !zoomed ? e.touches[0].clientX : null;
+});
+$('full').addEventListener('touchend', function (e) {
+  if (startX === null) return;
+  var dx = e.changedTouches[0].clientX - startX;
+  if (Math.abs(dx) > 50) view(at + (dx < 0 ? 1 : -1));
+});
+
 function show(d) {
   $('title').textContent = d.site;
   $('sub').textContent = d.date.split('-').reverse().join('/') + ' • ' + d.sender;
@@ -67,6 +127,7 @@ function show(d) {
       el.referrerPolicy = 'no-referrer';
       el.alt = 'รูปหน้างาน';
       el.src = 'https://lh3.googleusercontent.com/d/' + f.id + '=w1600';
+      el.onclick = function () { open(this); };
     }
     var item = document.createElement('div');
     item.className = 'item';
