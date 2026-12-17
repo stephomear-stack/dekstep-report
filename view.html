@@ -15,6 +15,11 @@
   img, iframe { display: block; width: 100%; border: 0; border-radius: 10px; margin-bottom: 10px; background: #222; }
   img { min-height: 120px; }
   iframe { height: 70vh; }
+  .item { position: relative; }
+  .x { position: absolute; top: 8px; right: 8px; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(0,0,0,.7); color: #fff; font-size: 24px; line-height: 40px; cursor: pointer; }
+  .x:disabled { opacity: .4; }
+  #login { display: block; margin: 8px auto 20px; background: none; border: 1px solid #555; border-radius: 8px; color: #bbb; padding: 9px 14px; font: inherit; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
@@ -23,10 +28,38 @@
   <div id="sub"></div>
   <div id="work"></div>
   <div id="files"></div>
+  <button id="login" hidden>เข้าสู่ระบบเพื่อลบรูปที่ส่งผิด</button>
 </main>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script>
+var LIFF_ID = '2013242608-DYhFapQb';
 var API_URL = 'https://script.google.com/macros/s/AKfycbwOJz2g_7yT-aMagM_BtuDiPDPUMIGEbGM4tUgVad9I7s-eM5alaj6Br_nocPE84aI/exec';
 var $ = function (id) { return document.getElementById(id); };
+var folder, idToken = '', inited = false;
+
+function api(body) {
+  return fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+    .then(function (r) { return r.json(); })
+    .then(function (d) { if (d.error) throw new Error(d.error); return d; });
+}
+
+function relogin() {
+  if (liff.isLoggedIn()) liff.logout();
+  if (liff.isInClient()) location.reload();
+  else liff.login({ redirectUri: location.href });
+}
+
+function remove(file, item, button) {
+  if (!confirm('ลบ' + (file.video ? 'วิดีโอ' : 'รูป') + 'นี้ออกจากรายงาน?')) return;
+  button.disabled = true;
+  api({ action: 'remove', idToken: idToken, folder: folder, file: file.id })
+    .then(function () { item.remove(); })
+    .catch(function (e) {
+      if (e.message === 'LOGIN_EXPIRED') return relogin();
+      button.disabled = false;
+      alert('ลบไม่สำเร็จ: ' + e.message);
+    });
+}
 
 function show(d) {
   $('title').textContent = d.site;
@@ -47,15 +80,33 @@ function show(d) {
       el.alt = 'รูปหน้างาน';
       el.src = 'https://lh3.googleusercontent.com/d/' + f.id + '=w1600';
     }
-    $('files').appendChild(el);
+    var item = document.createElement('div');
+    item.className = 'item';
+    item.appendChild(el);
+    if (d.canDelete) {
+      var x = document.createElement('button');
+      x.className = 'x';
+      x.textContent = '×';
+      x.setAttribute('aria-label', 'ลบ');
+      x.onclick = function () { remove(f, item, x); };
+      item.appendChild(x);
+    }
+    $('files').appendChild(item);
   });
 }
 
-fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-  body: JSON.stringify({ action: 'view', folder: new URLSearchParams(location.search).get('f') }) })
-  .then(function (r) { return r.json(); })
-  .then(function (d) { if (d.error) throw new Error(d.error); show(d); })
-  .catch(function (e) { $('title').textContent = 'เปิดไม่ได้: ' + e.message; });
+// ล็อกอินไม่ได้ก็ยังดูรูปได้ แค่ไม่มีปุ่มลบ ; ต้องรอ liff.init ก่อนอ่านค่าใน URL
+var ready = window.liff ? liff.init({ liffId: LIFF_ID }).then(function () { inited = true; }).catch(function () {}) : Promise.resolve();
+ready.then(function () {
+  folder = new URLSearchParams(location.search).get('f');
+  var logged = false;
+  try { logged = liff.isLoggedIn(); idToken = logged ? liff.getIDToken() : ''; } catch (e) {}
+  if (inited && !logged) {
+    $('login').hidden = false;
+    $('login').onclick = relogin;
+  }
+  return api({ action: 'view', folder: folder, idToken: idToken }).then(show);
+}).catch(function (e) { $('title').textContent = 'เปิดไม่ได้: ' + e.message; });
 </script>
 </body>
 </html>
