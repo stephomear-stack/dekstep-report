@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>รายงานรายวัน</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: system-ui, "Sarabun", sans-serif; background: #111; color: #eee; padding: 14px; }
+  main { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 18px; margin-bottom: 10px; }
+  input { -webkit-appearance: none; appearance: none; display: block; width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid #444; border-radius: 10px; background: #222; color: #eee; font: inherit; color-scheme: dark; }
+  #msg { color: #aaa; margin: 14px 0; font-size: 14px; }
+  a { display: flex; gap: 12px; background: #1d1d1d; border-radius: 12px; padding: 10px; margin-bottom: 10px; color: inherit; text-decoration: none; }
+  a img, .noimg { width: 84px; height: 84px; flex: none; border-radius: 8px; object-fit: cover; background: #2a2a2a; }
+  .noimg { display: flex; align-items: center; justify-content: center; color: #888; font-size: 24px; }
+  a div.t { min-width: 0; }
+  b { display: block; font-size: 15px; }
+  .s { color: #aaa; font-size: 13px; }
+  .w { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>
+</head>
+<body>
+<main>
+  <h1>รายงานรายวัน</h1>
+  <input type="date" id="date" aria-label="เลือกวันที่">
+  <div id="msg"></div>
+  <div id="list"></div>
+</main>
+<script>
+var API_URL = 'https://script.google.com/macros/s/AKfycbwOJz2g_7yT-aMagM_BtuDiPDPUMIGEbGM4tUgVad9I7s-eM5alaj6Br_nocPE84aI/exec';
+var $ = function (id) { return document.getElementById(id); };
+var latest = 0;
+
+function node(tag, cls, text) {
+  var e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  return e;
+}
+
+function show(d) {
+  $('date').value = d.date;
+  $('msg').textContent = d.reports.length ? d.reports.length + ' รายงาน' : 'ยังไม่มีรายงานในวันที่เลือก';
+  d.reports.forEach(function (r) {
+    var a = node('a');
+    a.href = 'view.html?f=' + encodeURIComponent(r.folder);
+    var pic = node(r.cover ? 'img' : 'span', r.cover ? '' : 'noimg', r.cover ? '' : '▶');
+    if (r.cover) { pic.referrerPolicy = 'no-referrer'; pic.loading = 'lazy'; pic.alt = ''; pic.src = 'https://lh3.googleusercontent.com/d/' + r.cover + '=w240'; }
+    var t = node('div', 't');
+    var count = [r.photos ? r.photos + ' รูป' : '', r.videos ? r.videos + ' วิดีโอ' : ''].filter(String).join(', ');
+    t.append(node('b', '', r.site), node('div', 's', r.sender + (count ? ' • ' + count : '')), node('div', 'w', r.work));
+    a.append(pic, t);
+    $('list').appendChild(a);
+  });
+}
+
+function load(date) {
+  var mine = ++latest;
+  $('list').textContent = '';
+  $('msg').textContent = 'กำลังโหลด…';
+  fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'list', date: date }) })
+    .then(function (r) { return r.json(); })
+    .then(function (d) { if (d.error) throw new Error(d.error); if (mine === latest) show(d); })
+    .catch(function (e) { if (mine === latest) $('msg').textContent = 'เปิดไม่ได้: ' + e.message; });
+}
+
+$('date').onchange = function () {
+  history.replaceState(null, '', '?d=' + this.value);
+  load(this.value);
+};
+load(new URLSearchParams(location.search).get('d'));
+</script>
+</body>
+</html>
