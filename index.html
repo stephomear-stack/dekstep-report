@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ส่งรายงานประจำวัน</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; font-family: system-ui, "Sarabun", sans-serif; background: #f4f6f5; color: #1c2420; }
+  form { max-width: 480px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 4px 0 2px; }
+  #who { color: #6b756f; font-size: 14px; min-height: 18px; }
+  label { display: block; font-weight: 600; margin: 14px 0 6px; font-size: 15px; }
+  input, select, textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; border: 1px solid #cfd8d2; border-radius: 10px; background: #fff; }
+  textarea { min-height: 110px; }
+  .check { display: flex; gap: 10px; align-items: center; font-weight: 500; }
+  .check input { width: 22px; height: 22px; }
+  button { width: 100%; margin-top: 18px; padding: 14px; font: inherit; font-weight: 700; color: #fff; background: #1b7f4d; border: 0; border-radius: 12px; }
+  button:disabled { background: #9aa8a0; }
+  progress { width: 100%; height: 12px; margin-top: 14px; }
+  #msg { margin-top: 10px; white-space: pre-wrap; font-size: 15px; }
+  #msg.error { color: #b3261e; }
+  #files-info { font-size: 13px; color: #6b756f; margin-top: 4px; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<form id="form">
+  <h1>รายงานประจำวัน</h1>
+  <div id="who">กำลังโหลด…</div>
+
+  <label for="date">วันที่</label>
+  <input id="date" type="date" required>
+
+  <label for="site">Site</label>
+  <select id="site" required><option value="">— เลือกบ้าน —</option></select>
+  <input id="other" placeholder="พิมพ์ชื่อไซต์" hidden style="margin-top:8px">
+
+  <label for="work">งานที่ทำ</label>
+  <textarea id="work" required placeholder="1. ปูกระเบื้องพื้นห้องครัว&#10;2. ติดตั้งหน้าบานเคาเตอร์ครัว"></textarea>
+
+  <label for="manpower">Manpower (คน)</label>
+  <input id="manpower" type="number" min="0" inputmode="numeric" required>
+
+  <label for="files">รูปและวิดีโอ</label>
+  <input id="files" type="file" accept="image/*,video/*" multiple>
+  <div id="files-info"></div>
+
+  <label class="check"><input id="content" type="checkbox"> จุดนี้น่าถ่ายคอนเทนต์</label>
+
+  <button id="send" disabled>ส่งรายงาน</button>
+  <progress id="bar" max="1" value="0" hidden></progress>
+  <div id="msg"></div>
+</form>
+
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script>
+// ใส่ 2 ค่านี้ตอนติดตั้ง (ไม่ใช่ความลับ) ถ้าเว้นว่างจะเป็นโหมดตัวอย่าง ไม่ส่งข้อมูลจริง
+var CONFIG = { LIFF_ID: '2013242608-DYhFapQb', API_URL: 'https://script.google.com/macros/s/AKfycbwOJz2g_7yT-aMagM_BtuDiPDPUMIGEbGM4tUgVad9I7s-eM5alaj6Br_nocPE84aI/exec' };
+
+var DEMO = !CONFIG.LIFF_ID || !CONFIG.API_URL;
+var $ = function (id) { return document.getElementById(id); };
+var idToken = '', busy = false;
+
+function say(text, isError) { $('msg').textContent = text; $('msg').className = isError ? 'error' : ''; }
+
+function api(body) {
+  if (DEMO) return Promise.resolve(demo(body));
+  // ใช้ text/plain เพื่อไม่ให้เบราว์เซอร์ส่งคำขอตรวจสอบล่วงหน้า ซึ่ง Apps Script ตอบไม่ได้
+  return fetch(CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (d.error === 'LOGIN_EXPIRED') { liff.logout(); if (liff.isInClient()) location.reload(); else liff.login({ redirectUri: location.href }); throw new Error('กำลังเข้าสู่ระบบใหม่'); }
+      if (d.error) throw new Error(d.error);
+      return d;
+    });
+}
+
+function demo(body) {
+  if (body.action === 'init') return { name: 'ตัวอย่าง', sites: [{ value: 'demo', label: 'คุณตัวอย่าง · ศุภาลัยวิลล์ วงแหวน-รัตนาธิเบศร์' }] };
+  return { ticket: 'demo', reportId: 'R261217-000000-000' };
+}
+
+function today() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+}
+
+function start() {
+  $('date').value = today();
+  var ready = DEMO ? Promise.resolve() : liff.init({ liffId: CONFIG.LIFF_ID }).then(function () {
+    if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return new Promise(function () {}); }
+    idToken = liff.getIDToken();
+  });
+  ready.then(function () { return api({ action: 'init', idToken: idToken }); }).then(function (d) {
+    $('who').textContent = 'ผู้ส่ง: ' + d.name + (DEMO ? ' (โหมดตัวอย่าง ไม่ส่งจริง)' : '');
+    d.sites.concat([{ value: '__other', label: 'อื่นๆ (พิมพ์เอง)' }]).forEach(function (s) {
+      $('site').add(new Option(s.label, s.value));
+    });
+    $('send').disabled = false;
+  }).catch(function (e) { $('who').textContent = ''; say(e.message, true); });
+}
+
+$('site').onchange = function () {
+  var other = this.value === '__other';
+  $('other').hidden = !other;
+  $('other').required = other;
+};
+
+$('files').onchange = function () {
+  var list = Array.prototype.slice.call(this.files);
+  var mb = list.reduce(function (s, f) { return s + f.size; }, 0) / 1048576;
+  $('files-info').textContent = list.length ? list.length + ' ไฟล์ รวม ' + mb.toFixed(1) + ' MB' : '';
+};
+
+var CHUNK = 8 * 1024 * 1024, SMALL = 5 * 1024 * 1024; // ต้องเป็นจำนวนเท่าของ 256 KB
+
+function putDirect(url, file, onBytes) {
+  function next(at) {
+    var end = Math.min(at + CHUNK, file.size);
+    return fetch(url, { method: 'PUT', headers: { 'Content-Range': 'bytes ' + at + '-' + (end - 1) + '/' + file.size }, body: file.slice(at, end) })
+      .then(function (r) {
+        if (r.status !== 200 && r.status !== 201 && r.status !== 308) throw new Error('อัปโหลดไม่สำเร็จ ' + r.status);
+        onBytes(end);
+        return r.status === 308 ? next(end) : null;
+      });
+  }
+  return next(0);
+}
+
+function base64(blob) {
+  return new Promise(function (ok, fail) {
+    var r = new FileReader();
+    r.onload = function () { ok(r.result.split(',')[1]); };
+    r.onerror = fail;
+    r.readAsDataURL(blob);
+  });
+}
+
+function putViaScript(ticket, index, file, onBytes) {
+  function next(at) {
+    var end = Math.min(at + SMALL, file.size);
+    return base64(file.slice(at, end)).then(function (data) {
+      return api({ action: 'chunk', ticket: ticket, index: index, start: at, total: file.size, data: data });
+    }).then(function (d) {
+      onBytes(end);
+      return d.done ? null : next(end);
+    });
+  }
+  return next(0);
+}
+
+function uploadAll(ticket, files) {
+  var total = files.reduce(function (s, f) { return s + f.size; }, 0), done = 0, useScript = false;
+  return files.reduce(function (chain, file, i) {
+    return chain.then(function () {
+      say('กำลังอัปโหลด ' + (i + 1) + '/' + files.length + '  อย่าปิดหน้านี้');
+      if (DEMO) return;
+      var progress = function (n) { $('bar').value = (done + n) / total; };
+      var request = function () { return api({ action: 'file', ticket: ticket, name: file.name, type: file.type, size: file.size, origin: location.origin }); };
+      var viaScript = function () { return request().then(function (u) { return putViaScript(ticket, u.index, file, progress); }); };
+      var send = useScript ? viaScript() : request().then(function (u) {
+        return putDirect(u.url, file, progress).catch(function () { useScript = true; return viaScript(); });
+      });
+      return send.then(function () { done += file.size; });
+    });
+  }, Promise.resolve());
+}
+
+// พิมพ์ข้อความสั้นลงกลุ่มในชื่อผู้ส่ง บอทจะตอบกลับเป็นการ์ด (การตอบกลับไม่เสียโควตา)
+function announce(reportId) {
+  var text = '📋 ส่งรายงาน #' + reportId;
+  if (DEMO) return say('โหมดตัวอย่าง: ข้อความที่จะส่งเข้ากลุ่มคือ\n' + text);
+  var manual = function () { say('บันทึกรายงานแล้ว แต่ส่งข้อความเข้ากลุ่มไม่ได้\nให้คัดลอกข้อความนี้ไปพิมพ์ในกลุ่ม:\n\n' + text, true); };
+  if (!liff.isInClient()) return manual();
+  return liff.sendMessages([{ type: 'text', text: text }]).then(function () { liff.closeWindow(); }).catch(manual);
+}
+
+$('form').onsubmit = function (e) {
+  e.preventDefault();
+  if (busy) return;
+  busy = true;
+  $('send').disabled = true;
+  $('bar').hidden = false;
+  $('bar').value = 0;
+  var files = Array.prototype.slice.call($('files').files);
+  var site = $('site').value === '__other' ? $('other').value.trim() : $('site').value;
+  var ticket;
+  api({ action: 'start', idToken: idToken, date: $('date').value, site: site })
+    .then(function (d) { ticket = d.ticket; return uploadAll(ticket, files); })
+    .then(function () {
+      say('กำลังบันทึก…');
+      return api({ action: 'save', ticket: ticket, work: $('work').value, manpower: $('manpower').value, content: $('content').checked });
+    })
+    .then(function (d) {
+      $('bar').value = 1;
+      say('ส่งรายงานแล้ว');
+      return announce(d.reportId);
+    })
+    .catch(function (err) {
+      busy = false;
+      $('send').disabled = false;
+      say('ส่งไม่สำเร็จ: ' + err.message + '\nกดส่งอีกครั้งได้', true);
+    });
+};
+
+window.onbeforeunload = function () { return busy && $('bar').value < 1 ? 'กำลังอัปโหลด' : undefined; };
+start();
+</script>
+</body>
+</html>
