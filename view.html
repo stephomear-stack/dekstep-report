@@ -19,10 +19,11 @@
   .x { position: absolute; top: 8px; right: 8px; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(0,0,0,.7); color: #fff; font-size: 24px; line-height: 40px; cursor: pointer; }
   .x:disabled { opacity: .4; }
   .item img { cursor: zoom-in; }
-  #full { position: fixed; inset: 0; z-index: 9; background: #000; }
+  #full { position: fixed; inset: 0; z-index: 9; background: #000; overflow: hidden; }
   #full[hidden] { display: none; }
   #full img { width: 100%; height: 100%; min-height: 0; margin: 0; border-radius: 0; object-fit: contain; background: #000; }
   #full button { position: absolute; width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(60,60,60,.75); color: #fff; font-size: 26px; cursor: pointer; }
+  @media (hover: hover) and (pointer: fine) { #full img { cursor: zoom-in; user-select: none; } #full img.zoomed { cursor: grab; } }
   #close { top: 12px; right: 12px; }
   #prev, #next { top: 50%; margin-top: -22px; }
   #prev { left: 8px; }
@@ -67,7 +68,27 @@ function remove(file, item, button) {
 // ดูรูปเต็มจอ: ใช้แผ่นทับทั้งหน้า เพราะ iPhone และในแอปไลน์สั่งเต็มจอจริงไม่ได้
 var at = 0;
 function photos() { return Array.prototype.slice.call(document.querySelectorAll('#files img')); }
+// ซูมด้วยเมาส์บนคอม: คลิกเพื่อซูมเข้า/ออก หมุนล้อเมาส์ปรับขนาด ลากเพื่อเลื่อน (มือถือใช้จีบนิ้ว)
+var zoom = 1, panX = 0, panY = 0, drag = null, moved = false, mouse = false;
+function setZoom(z, cx, cy) {
+  z = Math.min(6, Math.max(1, z));
+  // ให้จุดที่เมาส์ชี้อยู่กับที่ขณะซูม
+  var dx = (cx === undefined ? innerWidth / 2 : cx) - innerWidth / 2;
+  var dy = (cy === undefined ? innerHeight / 2 : cy) - innerHeight / 2;
+  panX = dx - (dx - panX) * z / zoom;
+  panY = dy - (dy - panY) * z / zoom;
+  zoom = z;
+  pan();
+}
+function pan() {
+  var mx = innerWidth * (zoom - 1) / 2, my = innerHeight * (zoom - 1) / 2;
+  panX = Math.min(mx, Math.max(-mx, panX));
+  panY = Math.min(my, Math.max(-my, panY));
+  $('big').style.transform = zoom > 1 ? 'translate(' + panX + 'px,' + panY + 'px) scale(' + zoom + ')' : '';
+  $('big').classList.toggle('zoomed', zoom > 1);
+}
 function view(i) {
+  setZoom(1);
   var list = photos();
   at = (i + list.length) % list.length;
   $('big').src = list[at].src;
@@ -81,6 +102,7 @@ function open(img) {
   if ($('full').requestFullscreen) $('full').requestFullscreen().catch(function () {});
 }
 function hide() {
+  setZoom(1);
   $('full').hidden = true;
   document.body.style.overflow = '';
   if (document.fullscreenElement) document.exitFullscreen();
@@ -89,7 +111,31 @@ function close() { if (!$('full').hidden) history.back(); }
 window.onpopstate = hide;
 document.addEventListener('fullscreenchange', function () { if (!document.fullscreenElement) close(); });
 $('close').onclick = close;
-$('big').onclick = close;
+$('big').onpointerdown = function (e) {
+  mouse = e.pointerType === 'mouse';
+  moved = false;
+  if (!mouse || e.button !== 0) return;
+  e.preventDefault();
+  drag = { x: e.clientX - panX, y: e.clientY - panY, sx: e.clientX, sy: e.clientY };
+  this.setPointerCapture(e.pointerId);
+};
+$('big').onpointermove = function (e) {
+  if (!drag) return;
+  if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) > 5) moved = true;
+  if (zoom === 1) return;
+  panX = e.clientX - drag.x;
+  panY = e.clientY - drag.y;
+  pan();
+};
+$('big').onpointerup = $('big').onpointercancel = function () { drag = null; };
+$('big').onclick = function (e) {
+  if (!mouse) return close(); // มือถือ: แตะเพื่อปิด
+  if (!moved) setZoom(zoom > 1 ? 1 : 2.5, e.clientX, e.clientY);
+};
+$('full').addEventListener('wheel', function (e) {
+  e.preventDefault();
+  setZoom(zoom * (e.deltaY < 0 ? 1.25 : 0.8), e.clientX, e.clientY);
+}, { passive: false });
 $('prev').onclick = function () { view(at - 1); };
 $('next').onclick = function () { view(at + 1); };
 document.addEventListener('keydown', function (e) {
